@@ -1,0 +1,210 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Authelia single sign-on
+    # and two-factor portal,
+    # packaged unmodified
+    # from the official
+    # authelia/authelia Docker
+    # Hub image, version-
+    # pinned to the 4.39.28
+    # tag for amd64 and arm64
+    # (verified from the
+    # Docker Hub API), not
+    # latest. Authelia is
+    # Apache-2.0 licensed (see
+    # upstream-LICENSE.txt)
+    # and the Authelia name is
+    # a trademark of its owner
+    # (see the .lang, disclosed
+    # in all 26 languages).
+    # One container, built-in
+    # SQLite storage and a
+    # file user database, no
+    # external database.
+    image: authelia/authelia:4.39.28
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # /config holds
+    # configuration.yml and
+    # users_database.yml
+    # (seeded on first start,
+    # see the entrypoint
+    # below), the SQLite
+    # storage database, the
+    # notification file and
+    # the generated secret
+    # files (.admin_password,
+    # .jwt_secret,
+    # .session_secret,
+    # .storage_key). Mounting
+    # the TOS data folder
+    # keeps accounts, sessions
+    # and two-factor data
+    # across restarts and
+    # upgrades. Privacy: user
+    # names, email addresses,
+    # password hashes, session
+    # and two-factor data and
+    # the secret files live in
+    # this folder; back it up
+    # and keep it private
+    # (disclosed in the .lang
+    # in all 26 languages).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/config:/config
+    # Web portal only (9091
+    # inside the container)
+    # at <NAS>:18504. Traffic
+    # is plain unencrypted
+    # HTTP; trusted LAN only,
+    # never expose this port
+    # directly to the
+    # internet. Authelia is
+    # designed to sit behind
+    # an HTTPS reverse proxy
+    # on your own domain: the
+    # seeded configuration.yml
+    # uses the placeholder
+    # domain example.com, so
+    # edit it in the data
+    # folder to your domain
+    # and HTTPS URLs and put a
+    # reverse proxy in front
+    # before real use (see the
+    # .lang, disclosed in all
+    # 26 languages). This is
+    # the only published port.
+    ports:
+      - "18504:9091"
+    # Timezone, a loopback
+    # proxy bypass and the
+    # PUID/PGID the upstream
+    # entrypoint drops to.
+    # No credential is set
+    # here: the admin password
+    # and the JWT, session and
+    # storage secrets are
+    # generated on first start
+    # by the entrypoint
+    # wrapper below, so no
+    # fixed default credential
+    # is packaged.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - no_proxy=127.0.0.1,localhost
+      - PUID=1000
+      - PGID=1000
+    # Authelia needs a
+    # configuration file, a
+    # user file and three
+    # secrets before it can
+    # start, so this
+    # entrypoint wrapper seeds
+    # them on first start: it
+    # generates a random admin
+    # password and random JWT,
+    # session and storage
+    # secrets, saves them as
+    # .admin_password,
+    # .jwt_secret,
+    # .session_secret and
+    # .storage_key in the TOS
+    # data folder (mode 600),
+    # hashes the admin
+    # password with the
+    # image's own authelia
+    # crypto command into
+    # users_database.yml,
+    # writes a minimal
+    # configuration.yml
+    # (file user database,
+    # local SQLite storage,
+    # filesystem notifier,
+    # placeholder example.com
+    # session cookie domain to
+    # edit for your own domain
+    # and HTTPS reverse proxy)
+    # and exports the secrets
+    # as AUTHELIA_ environment
+    # variables; on later
+    # starts it reuses those
+    # files. Sign in as user
+    # "admin" with the
+    # password in
+    # .admin_password, then
+    # change it. Keep all four
+    # secret files private and
+    # backed up: anyone who
+    # can read .admin_password
+    # is an administrator.
+    # Then it execs the
+    # image's own entrypoint,
+    # which fixes data-folder
+    # ownership and drops with
+    # su-exec to PUID/PGID
+    # 1000.
+    entrypoint: ["sh", "-c", "mkdir -p /config; for f in .admin_password .jwt_secret .session_secret .storage_key; do if [ ! -s /config/$f ]; then head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n' > /config/$f && chmod 600 /config/$f; fi; done; if [ ! -s /config/users_database.yml ]; then H=$(authelia crypto hash generate argon2 --password \"$(cat /config/.admin_password)\" | sed -n 's/^Digest: //p'); printf 'users:\\n  admin:\\n    disabled: false\\n    displayname: \"Administrator\"\\n    password: \"%s\"\\n    email: \"admin@example.com\"\\n    groups:\\n      - \"admins\"\\n' \"$H\" > /config/users_database.yml; chmod 600 /config/users_database.yml; fi; if [ ! -s /config/configuration.yml ]; then printf '%s\\n' 'server:' \"  address: 'tcp://:9091/'\" 'log:' \"  level: 'info'\" 'authentication_backend:' '  file:' \"    path: '/config/users_database.yml'\" 'access_control:' \"  default_policy: 'one_factor'\" 'session:' '  cookies:' \"    - name: 'authelia_session'\" \"      domain: 'example.com'\" \"      authelia_url: 'https://auth.example.com'\" \"      default_redirection_url: 'https://example.com'\" 'storage:' '  local:' \"    path: '/config/db.sqlite3'\" 'notifier:' '  filesystem:' \"    filename: '/config/notification.txt'\" 'ntp:' '  disable_startup_check: true' > /config/configuration.yml; chmod 600 /config/configuration.yml; fi; AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET=$(cat /config/.jwt_secret) AUTHELIA_SESSION_SECRET=$(cat /config/.session_secret) AUTHELIA_STORAGE_ENCRYPTION_KEY=$(cat /config/.storage_key) exec /app/entrypoint.sh"]
+    # user: "0:0" is explicit
+    # because the upstream
+    # entrypoint must start as
+    # root to fix ownership of
+    # the TOS data folder; it
+    # then drops privileges
+    # with su-exec and the
+    # Authelia server runs as
+    # uid/gid 1000 (PUID/PGID
+    # above). No privileged
+    # mode, host networking or
+    # device access is needed
+    # (9091 is above the
+    # privileged port range).
+    user: "0:0"
+    # Third-party connection
+    # disclosure: by default
+    # this package makes no
+    # third-party calls and
+    # sends no analytics or
+    # telemetry; password-
+    # reset notifications are
+    # written to a file in the
+    # data folder. Only if the
+    # administrator configures
+    # them in
+    # configuration.yml does
+    # Authelia contact an SMTP
+    # mail server, an LDAP
+    # directory, OpenID
+    # Connect clients or Duo.
+    # The seeded
+    # configuration.yml also
+    # disables the upstream
+    # NTP startup check
+    # (time.cloudflare.com:123
+    # UDP by default); remove
+    # that setting to enable
+    # it. This is disclosed in
+    # the
+    # .lang in all 26
+    # languages.
+    # Healthcheck: the image
+    # ships wget; the probe
+    # HTTP-GETs /api/health on
+    # the web port and
+    # requires a successful
+    # reply. start_period
+    # covers the first-start
+    # seed and database
+    # creation.
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:9091/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+x-app-meta:
+  web:
+    port: 18504
+    protocol: http

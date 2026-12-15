@@ -3,17 +3,18 @@
 import gzip, hashlib, io, json, re, tarfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent
-KEY = 'authelia'; APP_ID = 'authelia-fe2131art'; VERSION = '4.39.28'
+KEY = 'authelia'; APP_ID = 'authelia-fe2131art'; VERSION = '4.39.28-1'
 HOST_PORT = 18504; PUBLISHER = 'fe2131-art'
 HELP_URL = 'https://github.com/authelia/authelia'; OFFICIAL_URL = 'https://github.com/authelia/authelia'
+CATEGORY = 'Utilities'
 PLATFORMS = ("x86_64", "aarch64")
-DISCLOSURE = ' Privacy policy: this package stores all application data only in its TOS data folder on this NAS. The packager collects no personal data, and no data is shared with third parties except as stated in the third-party API disclosure below. Data is retained until the user deletes it in the application or uninstalls with data deletion; users can access, correct and delete their data through the application and the NAS file manager, which is also the deletion channel. Security measures: keep the NAS and this application updated and use it on a trusted network as described above. Licence: packaged unmodified from the official upstream Docker image under the Apache-2.0 licence; the full licence text is in the public source repository (upstream-LICENSE.txt) and all trademarks belong to their owners. Third-party connection disclosure: by default Authelia makes no third-party calls and sends no analytics or telemetry; password-reset notifications are written to a file in the data folder, and the seeded configuration disables the upstream NTP startup check (time.cloudflare.com:123 UDP by default). Only if the administrator configures them in configuration.yml does it contact an SMTP mail server, an LDAP directory, OpenID Connect clients or Duo. No fixed default credential is packaged: a random admin password and random JWT, session and storage secrets are generated on first start into the data folder (.admin_password); sign in as admin, then change it. IMPORTANT: Authelia needs an HTTPS reverse proxy on your own domain; the seeded configuration.yml uses the placeholder domain example.com, so edit it before real use. The portal port is plain HTTP, trusted LAN only, never expose it directly to the internet. Root-start exemption: the container starts as root only so the upstream entrypoint can fix ownership of the TOS data folder (/config); it then drops with su-exec to PUID/PGID 1000:1000, where the Authelia server runs'
+DISCLOSURE = ' Privacy policy: this package stores all application data only in its TOS data folder on this NAS. The packager collects no personal data. Retention period: data is retained only until the user deletes it in the application or uninstalls with data deletion; nothing is retained by the packager. User rights: users can access, correct and delete all of their data at any time through the application and the NAS file manager. Deletion channel: delete the data in the application, remove the app data folder in the NAS file manager, or uninstall with data deletion. Third-party sharing: no data is shared with third parties except as stated in the third-party API disclosure below, and the data actually sent at runtime is limited to what that disclosure states. Security measures: keep the NAS and this application updated, protect the NAS account with a strong password, and use the application on a trusted network as described above. Privacy policy URL: https://github.com/fe2131-art/tos-authelia#privacy-policy Licence: packaged unmodified from the official upstream Docker image under the Apache-2.0 licence; the full licence text and attribution are in the public source repository https://github.com/fe2131-art/tos-authelia (upstream-LICENSE.txt) and all trademarks belong to their owners. Third-party API disclosure: as shipped, no third-party calls, analytics or telemetry; reset notifications go to a file in the data folder, and the NTP startup check (default time.cloudflare.com:123 UDP) is disabled. SMTP, LDAP, OpenID Connect or Duo only if configured. No fixed default credential: random admin password and secrets are generated on first start (.admin_password). Needs an HTTPS reverse proxy on your own domain (seed uses placeholder example.com). Portal is plain HTTP, LAN only.'
 def config_ini(platform):
     cfg = {"id": APP_ID, "icon": f"/images/icons/{APP_ID}.svg",
         "publisher": PUBLISHER, "path": "http://${ip}:%d" % HOST_PORT,
         "exec": True, "open_path": True, "resize": True, "maxmin": True,
         "width": 0, "height": 0, "help": HELP_URL, "version": VERSION,
-        "beta": False, "low_version": "TOS7.0", "category": ['Utilities'],
+        "beta": False, "low_version": "TOS7.0", "category": [CATEGORY],
         "depend": ["DockerEngine"], "relation": ["docker", "DockerEngine"],
         "platform": platform, "official": OFFICIAL_URL,
         "application_type": "docker", "system_id": "", "package": "",
@@ -50,17 +51,19 @@ def write_tar(tar_path, files):
             with tarfile.open(fileobj=gz, mode="w") as tar:
                 for name in sorted(files):
                     data = files[name]
-                    if isinstance(data, str): data = data.encode("utf-8")
-                    info = tarfile.TarInfo(name); info.size = len(data)
-                    info.mtime = 0; info.uid = info.gid = 0
+                    if isinstance(data, str):
+                        data = data.encode("utf-8")
+                    info = tarfile.TarInfo(name)
+                    info.size = len(data); info.mtime = 0
+                    info.uid = info.gid = 0
                     info.uname = info.gname = ""; info.mode = 0o644
                     tar.addfile(info, io.BytesIO(data))
 def main():
     for platform in PLATFORMS:
         out = ROOT / "dist" / platform
         out.mkdir(parents=True, exist_ok=True)
-        tar_path = out / f"{APP_ID}.tar.gz"
+        tar_path = out / f"{KEY}_{platform}.tar.gz"
         write_tar(tar_path, render_files(platform))
-        print(platform, hashlib.sha256(tar_path.read_bytes()).hexdigest())
+        print(tar_path, hashlib.sha256(tar_path.read_bytes()).hexdigest())
 if __name__ == "__main__":
     main()

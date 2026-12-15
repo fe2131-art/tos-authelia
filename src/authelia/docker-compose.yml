@@ -146,21 +146,15 @@ services:
     # su-exec to PUID/PGID
     # 1000.
     entrypoint: ["sh", "-c", "mkdir -p /config; for f in .admin_password .jwt_secret .session_secret .storage_key; do if [ ! -s /config/$f ]; then head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n' > /config/$f && chmod 600 /config/$f; fi; done; if [ ! -s /config/users_database.yml ]; then H=$(authelia crypto hash generate argon2 --password \"$(cat /config/.admin_password)\" | sed -n 's/^Digest: //p'); printf 'users:\\n  admin:\\n    disabled: false\\n    displayname: \"Administrator\"\\n    password: \"%s\"\\n    email: \"admin@example.com\"\\n    groups:\\n      - \"admins\"\\n' \"$H\" > /config/users_database.yml; chmod 600 /config/users_database.yml; fi; if [ ! -s /config/configuration.yml ]; then printf '%s\\n' 'server:' \"  address: 'tcp://:9091/'\" 'log:' \"  level: 'info'\" 'authentication_backend:' '  file:' \"    path: '/config/users_database.yml'\" 'access_control:' \"  default_policy: 'one_factor'\" 'session:' '  cookies:' \"    - name: 'authelia_session'\" \"      domain: 'example.com'\" \"      authelia_url: 'https://auth.example.com'\" \"      default_redirection_url: 'https://example.com'\" 'storage:' '  local:' \"    path: '/config/db.sqlite3'\" 'notifier:' '  filesystem:' \"    filename: '/config/notification.txt'\" 'ntp:' '  disable_startup_check: true' > /config/configuration.yml; chmod 600 /config/configuration.yml; fi; AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET=$(cat /config/.jwt_secret) AUTHELIA_SESSION_SECRET=$(cat /config/.session_secret) AUTHELIA_STORAGE_ENCRYPTION_KEY=$(cat /config/.storage_key) exec /app/entrypoint.sh"]
-    # user: "0:0" is explicit
-    # because the upstream
-    # entrypoint must start as
-    # root to fix ownership of
-    # the TOS data folder; it
-    # then drops privileges
-    # with su-exec and the
-    # Authelia server runs as
-    # uid/gid 1000 (PUID/PGID
-    # above). No privileged
-    # mode, host networking or
-    # device access is needed
-    # (9091 is above the
-    # privileged port range).
-    user: "0:0"
+    # V1 remediation 2026-12-15 (campaign batch B4): runs as
+    # uid/gid 1000 (PUID/PGID above), the UID the Authelia
+    # server itself already ran as after the upstream
+    # entrypoint's su-exec drop. The TOS installer chowns the
+    # app data folder (/config) to this UID. Verified 2026-12-16:
+    # the upstream entrypoint takes its non-root branch
+    # (id -u != 0) and execs authelia directly, so its chown
+    # and su-exec steps are skipped, not attempted, at this UID.
+    user: "1000:1000"
     # Third-party connection
     # disclosure: by default
     # this package makes no
